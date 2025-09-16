@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Economic Mega Tracker — List & Compare</title>
+  <style>
+    :root{--bg:#0b0d12;--panel:#0f1320;--card:#121622;--muted:#9aa4b2;--text:#e8edf2;--accent:#7aa2ff;--ok:#29c079;--bad:#ff6b6b}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial;background:linear-gradient(180deg,#0b0d12,#0d1117);color:var(--text)}
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #1b2233;position:sticky;top:0;background:rgba(11,13,18,.8);backdrop-filter:blur(10px);z-index:10}
+    h1{margin:0;font-size:18px;font-weight:600}
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .btn, input, select{background:#0c1020;color:var(--text);border:1px solid #24304a;border-radius:10px;padding:8px 10px}
+    .btn{cursor:pointer}
+    .muted{color:var(--muted)}
+    .col{display:flex;flex-direction:column;gap:10px}
+    .layout{display:grid;grid-template-columns:320px 1fr;gap:14px;padding:14px 16px;max-width:1400px;margin:auto}
+    @media(max-width: 980px){.layout{grid-template-columns:1fr}}
+    .panel{background:var(--panel);border:1px solid #1b2233;border-radius:12px;padding:12px}
+    .card{background:var(--card);border:1px solid #1b2233;border-radius:12px;padding:12px}
+    .list{display:flex;flex-direction:column;gap:6px;max-height:70vh;overflow:auto}
+    .list-item{display:flex;align-items:center;gap:8px;padding:6px;border:1px solid #1b2233;background:#0e1221;border-radius:10px}
+    .list-item:hover{border-color:#2a3960}
+    .title-sm{font-size:13px;color:#b9c3d0;margin:0 0 6px 2px}
+    .pill{display:inline-flex;gap:6px;align-items:center;padding:3px 8px;border-radius:999px;border:1px solid #27324a;font-size:12px;color:var(--muted)}
+    .section-title{font-size:14px;margin:0 0 8px 2px;color:#b9c3d0}
+    .mini{height:160px}
+    a{color:var(--accent);text-decoration:none}
+    a:hover{text-decoration:underline}
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header>
+    <h1>📊 Economic Mega Tracker — Pick & Evaluate</h1>
+    <div class="row">
+      <span class="pill">⏱️ Auto‑refresh: <select id="refreshSel"><option value="1">1m</option><option value="5" selected>5m</option><option value="15">15m</option><option value="60">60m</option></select></span>
+      <button id="refreshBtn" class="btn">Refresh</button>
+      <button id="clearSel" class="btn">Clear selection</button>
+      <button id="settingsBtn" class="btn">Settings</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- LEFT: Indicator picker (list form) -->
+    <aside class="panel col">
+      <div class="row" style="gap:8px">
+        <input id="searchBox" style="flex:1" placeholder="Search indicators (e.g., CPI, unemployment, PMI)"/>
+        <select id="categorySel">
+          <option value="all">All</option>
+          <option value="inflation">Inflation</option>
+          <option value="labor">Labor</option>
+          <option value="growth">Growth</option>
+          <option value="housing">Housing</option>
+          <option value="rates">Rates & Curve</option>
+          <option value="markets">Markets & Commodities</option>
+          <option value="money">Money & Conditions</option>
+        </select>
+      </div>
+      <div class="title-sm">Pick one or more indicators to evaluate:</div>
+      <div id="indicatorList" class="list"></div>
+    </aside>
+
+    <!-- RIGHT: Detail view (charts + contextual news + calendar) -->
+    <main class="col">
+      <section class="card">
+        <h2 class="section-title">Selected Indicators</h2>
+        <div id="charts" class="col"></div>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title">Related News</h2>
+        <div class="row" style="gap:6px;margin-bottom:8px">
+          <input id="newsQuery" style="flex:1" placeholder="(Auto) uses your selected indicator names — or type your own" />
+          <button id="newsSearch" class="btn">Search</button>
+        </div>
+        <div id="news" class="col"></div>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title">Upcoming Economic Calendar</h2>
+        <div id="calendar" class="col"></div>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title">Important Releases (Quick Calendar)</h2>
+        <div class="row" style="gap:6px;margin-bottom:8px">
+          <span class="pill">Filter:
+            <select id="keyFilter">
+              <option value="all" selected>All</option>
+              <option value="cpi">Inflation (CPI/PCE)</option>
+              <option value="jobs">Jobs (NFP/Claims)</option>
+              <option value="fomc">FOMC / Rates</option>
+              <option value="pmi">PMI / ISM</option>
+              <option value="growth">GDP / Retail</option>
+            </select>
+          </span>
+          <button id="icsBtn" class="btn">Download .ics</button>
+        </div>
+        <div id="keyCalendar" class="col"></div>
+      </section>
+
+      <section class="panel">
+        <h2 class="section-title">Settings</h2>
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+          <div><div class="title-sm">FRED API Key</div><input id="fredKey" placeholder="paste FRED key" style="width:260px" /></div>
+          <div><div class="title-sm">NewsAPI Key</div><input id="newsKey" placeholder="paste NewsAPI key" style="width:260px" /></div>
+          <div><div class="title-sm">Actions</div><button id="saveKeys" class="btn">Save Keys</button> <span class="muted" id="saveStatus"></span></div>
+        </div>
+        <p class="muted" style="margin-top:8px">Keys are stored only in your browser (localStorage). This file runs locally (double‑click) and uses live APIs.</p>
+      </section>
+    </main>
+  </div>
+
+<script>
+// ====== CONFIG ======
+const LS = { fred:'mega.fredKey', news:'mega.newsKey', refresh:'mega.refreshMins', picked:'mega.pickedIds' };
+
+// Indicator catalog with categories and transforms
+const INDICATORS = [
+  // Inflation
+  { id:'CPIAUCSL', name:'CPI (YoY)', unit:'%', transform:'yoy', cat:'inflation' },
+  { id:'CPILFESL', name:'Core CPI (YoY)', unit:'%', transform:'yoy', cat:'inflation' },
+  { id:'PCEPI', name:'PCE (YoY)', unit:'%', transform:'yoy', cat:'inflation' },
+  { id:'PCEPILFE', name:'Core PCE (YoY)', unit:'%', transform:'yoy', cat:'inflation' },
+  { id:'PPIACO', name:'PPI All Commodities (YoY)', unit:'%', transform:'yoy', cat:'inflation' },
+  { id:'T10YIE', name:'10Y Breakeven Inflation', unit:'%', transform:'level', cat:'inflation' },
+
+  // Labor
+  { id:'UNRATE', name:'Unemployment Rate', unit:'%', transform:'level', cat:'labor' },
+  { id:'U6RATE', name:'U-6 Underemployment', unit:'%', transform:'level', cat:'labor' },
+  { id:'CIVPART', name:'Labor Force Participation', unit:'%', transform:'level', cat:'labor' },
+  { id:'PAYEMS', name:'Nonfarm Payrolls', unit:'k', transform:'level', cat:'labor' },
+  { id:'AWHNONAG', name:'Avg Weekly Hours', unit:'hrs', transform:'level', cat:'labor' },
+  { id:'CES0500000003', name:'Avg Hourly Earnings', unit:'$', transform:'level', cat:'labor' },
+  { id:'ICSA', name:'Initial Jobless Claims', unit:'', transform:'level', cat:'labor' },
+  { id:'JTSJOL', name:'Job Openings (JOLTS)', unit:'', transform:'level', cat:'labor' },
+
+  // Growth
+  { id:'GDP', name:'GDP (Nominal)', unit:'$B', transform:'level', cat:'growth' },
+  { id:'GDPC1', name:'Real GDP', unit:'$B (2017$)', transform:'level', cat:'growth' },
+  { id:'GDPPOT', name:'Potential GDP', unit:'$B', transform:'level', cat:'growth' },
+  { id:'INDPRO', name:'Industrial Production', unit:'index', transform:'level', cat:'growth' },
+  { id:'NAPM', name:'ISM Manufacturing PMI', unit:'', transform:'level', cat:'growth' },
+  { id:'NAPMNOI', name:'ISM New Orders', unit:'', transform:'level', cat:'growth' },
+  { id:'NAPMPI', name:'ISM Production', unit:'', transform:'level', cat:'growth' },
+  { id:'RSAFS', name:'Retail & Food Sales', unit:'$M', transform:'level', cat:'growth' },
+  { id:'RSXFS', name:'Retail ex Auto', unit:'$M', transform:'level', cat:'growth' },
+
+  // Housing
+  { id:'HOUST', name:'Housing Starts', unit:'k', transform:'level', cat:'housing' },
+  { id:'PERMIT', name:'Building Permits', unit:'k', transform:'level', cat:'housing' },
+  { id:'HOUST1F', name:'Single‑Family Starts', unit:'k', transform:'level', cat:'housing' },
+  { id:'HOUST5F', name:'5+ Unit Starts', unit:'k', transform:'level', cat:'housing' },
+  { id:'HSN1F', name:'New 1‑Family Home Sales', unit:'k', transform:'level', cat:'housing' },
+  { id:'MSPUS', name:'Median Sales Price (Homes)', unit:'$', transform:'level', cat:'housing' },
+  { id:'CSUSHPINSA', name:'Case‑Shiller Home Price', unit:'index', transform:'level', cat:'housing' },
+  { id:'MORTGAGE30US', name:'30‑Yr Mortgage Rate', unit:'%', transform:'level', cat:'housing' },
+
+  // Rates & curve
+  { id:'DFF', name:'Fed Funds Effective', unit:'%', transform:'level', cat:'rates' },
+  { id:'DGS2', name:'US 2Y Treasury', unit:'%', transform:'level', cat:'rates' },
+  { id:'DGS10', name:'US 10Y Treasury', unit:'%', transform:'level', cat:'rates' },
+  { id:'DGS30', name:'US 30Y Treasury', unit:'%', transform:'level', cat:'rates' },
+  { id:'T10Y2Y', name:'10Y‑2Y Curve', unit:'%', transform:'level', cat:'rates' },
+  { id:'BAA', name:"Moody's Baa Yield", unit:'%', transform:'level', cat:'rates' },
+  { id:'BAA10Y', name:"Baa – 10Y Spread", unit:'%', transform:'level', cat:'rates' },
+  { id:'TEDRATE', name:'TED Spread', unit:'%', transform:'level', cat:'rates' },
+  { id:'TB3MS', name:'3‑Month T‑Bill', unit:'%', transform:'level', cat:'rates' },
+
+  // Markets & commodities
+  { id:'VIXCLS', name:'VIX', unit:'', transform:'level', cat:'markets' },
+  { id:'SP500', name:'S&P 500', unit:'', transform:'level', cat:'markets' },
+  { id:'DCOILWTICO', name:'WTI Crude Oil', unit:'$ / bbl', transform:'level', cat:'markets' },
+  { id:'DHHNGSP', name:'Natural Gas (Henry Hub)', unit:'$', transform:'level', cat:'markets' },
+  { id:'PCOPPUSDM', name:'Copper Price (USD/MT)', unit:'$', transform:'level', cat:'markets' },
+  { id:'GOLDAMGBD228NLBM', name:'Gold Price (London AM)', unit:'$ / oz', transform:'level', cat:'markets' },
+
+  // Money & conditions
+  { id:'M2SL', name:'M2 Money Stock', unit:'$B', transform:'level', cat:'money' },
+  { id:'M2REAL', name:'Real M2', unit:'index', transform:'level', cat:'money' },
+  { id:'TOTRESNS', name:'Total Reserves (Banks)', unit:'$B', transform:'level', cat:'money' },
+  { id:'NFCI', name:'Financial Conditions (Chicago Fed)', unit:'index', transform:'level', cat:'money' },
+  { id:'RECPROUSM156N', name:'Recession Probability (12m)', unit:'%', transform:'level', cat:'money' },
+];
+
+// ====== STATE ======
+let fredKey = localStorage.getItem(LS.fred) || '';
+let newsKey = localStorage.getItem(LS.news) || '';
+let refreshMins = parseInt(localStorage.getItem(LS.refresh) || '5', 10);
+let picked = JSON.parse(localStorage.getItem(LS.picked) || '[]');
+
+// ====== ELEMENTS ======
+const el = {
+  searchBox: document.getElementById('searchBox'),
+  categorySel: document.getElementById('categorySel'),
+  indicatorList: document.getElementById('indicatorList'),
+  charts: document.getElementById('charts'),
+  calendar: document.getElementById('calendar'),
+  news: document.getElementById('news'),
+  newsQuery: document.getElementById('newsQuery'),
+  newsSearch: document.getElementById('newsSearch'),
+  refreshSel: document.getElementById('refreshSel'),
+  refreshBtn: document.getElementById('refreshBtn'),
+  clearSel: document.getElementById('clearSel'),
+  fredKey: document.getElementById('fredKey'),
+  newsKey: document.getElementById('newsKey'),
+  saveKeys: document.getElementById('saveKeys'),
+  saveStatus: document.getElementById('saveStatus'),
+};
+
+el.fredKey.value = fredKey; el.newsKey.value = newsKey; el.refreshSel.value = String(refreshMins);
+
+// ====== Save keys ======
+el.saveKeys.onclick = () => { fredKey = el.fredKey.value.trim(); newsKey = el.newsKey.value.trim(); localStorage.setItem(LS.fred, fredKey); localStorage.setItem(LS.news, newsKey); el.saveStatus.textContent='✓ Saved'; setTimeout(()=>el.saveStatus.textContent='',2000); };
+
+// ====== List rendering & selection ======
+function renderList(){
+  const term = el.searchBox.value.trim().toLowerCase();
+  const cat = el.categorySel.value;
+  const items = INDICATORS.filter(x => (cat==='all'||x.cat===cat) && (x.name.toLowerCase().includes(term) || x.id.toLowerCase().includes(term)));
+  el.indicatorList.innerHTML = '';
+  items.forEach(ind => {
+    const row = document.createElement('label'); row.className='list-item';
+    const cb = document.createElement('input'); cb.type='checkbox'; cb.checked = picked.includes(ind.id);
+    cb.onchange = () => { togglePick(ind.id); };
+    const text = document.createElement('div'); text.innerHTML = `<div style="font-weight:600">${ind.name}</div><div class="muted" style="font-size:12px">${ind.id} • ${ind.cat}</div>`;
+    row.appendChild(cb); row.appendChild(text); el.indicatorList.appendChild(row);
+  });
+}
+
+function togglePick(id){
+  if(picked.includes(id)) picked = picked.filter(x=>x!==id); else picked = [...picked,id];
+  localStorage.setItem(LS.picked, JSON.stringify(picked));
+  renderCharts();
+  loadContextualNews();
+}
+
+el.searchBox.oninput = renderList; el.categorySel.onchange = renderList; document.getElementById('clearSel').onclick = ()=>{ picked=[]; localStorage.setItem(LS.picked,'[]'); renderList(); renderCharts(); loadContextualNews(); };
+
+// ====== FRED helpers ======
+async function fetchFred(seriesId){
+  try{
+    if(!fredKey){ return { observations: [] }; }
+    const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${seriesId}&api_key=${fredKey}&file_type=json`;
+    const res = await fetch(url); if(!res.ok) throw new Error('FRED error');
+    return await res.json();
+  }catch(e){ console.warn('FRED fetch failed for', seriesId, e); return { observations: [] }; }
+}
+
+function toSeries(json){ return (json.observations||[]).map(o=>({date:o.date, value:isNaN(parseFloat(o.value))?null:parseFloat(o.value)})).filter(d=>d.value!=null); }
+
+function transformSeries(arr, mode){
+  if(mode==='yoy'){ const out=[]; for(let i=12;i<arr.length;i++){ const prev=arr[i-12].value; if(prev){ out.push({date:arr[i].date,value:((arr[i].value/prev)-1)*100}); } } return out; }
+  if(mode==='mom'){ const out=[]; for(let i=1;i<arr.length;i++){ const prev=arr[i-1].value; if(prev){ out.push({date:arr[i].date,value:((arr[i].value/prev)-1)*100}); } } return out; }
+  return arr;
+}
+
+function latest(arr){ return arr.length? arr[arr.length-1] : {value:null,date:null}; }
+function fmt(n){ if(n==null||isNaN(n)) return '—'; const abs=Math.abs(n); return (abs>=1000? n.toFixed(0): abs>=100? n.toFixed(1): n.toFixed(2)); }
+
+// ====== Charts ======
+const chartRefs = new Map();
+async function renderCharts(){
+  el.charts.innerHTML = '';
+  if(picked.length===0){ el.charts.innerHTML = '<div class="muted">Pick indicators from the list to see charts.</div>'; return; }
+
+  for(const id of picked){
+    const meta = INDICATORS.find(x=>x.id===id); if(!meta) continue;
+    const wrap = document.createElement('div'); wrap.className='card';
+    const head = document.createElement('div'); head.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><strong>${meta.name}</strong><span class="muted">${meta.id}</span></div>`;
+    const stat = document.createElement('div'); stat.style.fontSize='18px'; stat.style.fontWeight='600'; stat.textContent='—';
+    const sub = document.createElement('div'); sub.className='muted'; sub.style.fontSize='12px'; sub.textContent='Loading…';
+    const canvas = document.createElement('canvas'); canvas.className='mini';
+    wrap.appendChild(head); wrap.appendChild(stat); wrap.appendChild(sub); wrap.appendChild(canvas);
+    el.charts.appendChild(wrap);
+
+    const raw = await fetchFred(id); let series = transformSeries(toSeries(raw), meta.transform||'level'); const last = latest(series);
+    if(last.value!=null){ stat.textContent = `${fmt(last.value)}${meta.unit?(' '+meta.unit):''}`; sub.textContent = `Latest: ${last.date}`; } else { sub.textContent='No data'; }
+
+    const chart = new Chart(canvas.getContext('2d'),{ type:'line', data:{ labels:series.map(d=>d.date), datasets:[{ data:series.map(d=>d.value), tension:.25, borderWidth:2, pointRadius:0 }] }, options:{ responsive:true, maintainAspectRatio:false, scales:{ x:{ display:false }, y:{ display:false } }, plugins:{ legend:{display:false}, tooltip:{enabled:true} } } });
+    chartRefs.set(id, { chart, canvas, stat, sub, meta });
+  }
+}
+
+// Refresh charts without recreating
+async function refreshCharts(){
+  for(const [id,ref] of chartRefs){
+    const raw = await fetchFred(id); const series = transformSeries(toSeries(raw), ref.meta.transform||'level'); const last = latest(series);
+    ref.chart.data.labels = series.map(d=>d.date); ref.chart.data.datasets[0].data = series.map(d=>d.value); ref.chart.update();
+    if(last.value!=null){ ref.stat.textContent = `${fmt(last.value)}${ref.meta.unit?(' '+ref.meta.unit):''}`; ref.sub.textContent = `Latest: ${last.date}`; }
+  }
+}
+
+// ====== Calendar ======
+let _calendarCache = [];
+async function loadCalendar(){
+  try{
+    const url='https://api.tradingeconomics.com/calendar?c=guest:guest&format=json';
+    const res=await fetch(url); const data=await res.json();
+    _calendarCache = (data||[]).filter(x=>['United States','Euro Area','United Kingdom','Japan','China'].includes(x.Country));
+    // Full list
+    const items=_calendarCache.slice(0,30);
+    el.calendar.innerHTML = items.map(x=>`<div style="padding:8px;border-bottom:1px solid #1b2233"><div><strong>${x.Event||x.Category}</strong></div><div class=muted style="font-size:12px">${new Date(x.Date).toLocaleString()} • ${x.Country} • ${x.Importance||x.Impact||''}</div><div class=muted style="font-size:12px">${x.Actual?`Actual: ${x.Actual} `:''}${x.Forecast?`• Forecast: ${x.Forecast} `:''}${x.Previous?`• Prev: ${x.Previous}`:''}</div></div>`).join('');
+    renderKeyCalendar();
+  }catch(e){ el.calendar.innerHTML='<span class="muted">Calendar unavailable.</span>'; }
+}
+
+function keyPredicate(item, mode){
+  const t = (item.Event||item.Category||'').toLowerCase();
+  const map = {
+    all: () => true,
+    cpi: () => /cpi|pce/.test(t),
+    jobs: () => /non[- ]?farm|payroll|jolts|jobless|claims|unemploy/.test(t),
+    fomc: () => /fomc|fed|interest rate|policy|decision|minutes/.test(t),
+    pmi: () => /pmi|ism/.test(t),
+    growth: () => /gdp|retail/.test(t)
+  };
+  return (map[mode]||map.all)();
+}
+
+function renderKeyCalendar(){
+  const mode = document.getElementById('keyFilter').value;
+  const important = _calendarCache.filter(x=> keyPredicate(x, mode)).slice(0,30);
+  const box = document.getElementById('keyCalendar');
+  if(important.length===0){ box.innerHTML = '<span class="muted">No items.</span>'; return; }
+  box.innerHTML = important.map(x=>`<div style="padding:8px;border-bottom:1px solid #1b2233"><div><strong>${x.Event||x.Category}</strong></div><div class=muted style="font-size:12px">${new Date(x.Date).toLocaleString()} • ${x.Country}</div></div>`).join('');
+}
+
+document.getElementById('keyFilter').addEventListener('change', renderKeyCalendar);
+
+// ICS export for important releases
+function toICS(items){
+  const escape = s=> String(s||'').replace(/[\,;]/g, m=>({"\":"\\",",":"\,",";":"\;"}[m])).replace(/
+/g,'\n');
+  const dt = d=> {
+    const t = new Date(d); const pad=n=>String(n).padStart(2,'0');
+    return `${t.getUTCFullYear()}${pad(t.getUTCMonth()+1)}${pad(t.getUTCDate())}T${pad(t.getUTCHours())}${pad(t.getUTCMinutes())}00Z`;
+  };
+  const lines = [
+    'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Economic Mega Tracker//EN'
+  ];
+  items.forEach((x,i)=>{
+    const start = dt(x.Date||x.date||Date.now());
+    const end = start; // instantaneous events
+    const sum = escape(x.Event||x.Category||'Economic Event');
+    const desc = escape(`${x.Country||''} ${x.Importance||x.Impact||''} ${x.Actual?`Actual: ${x.Actual}`:''} ${x.Forecast?`Forecast: ${x.Forecast}`:''}`);
+    lines.push('BEGIN:VEVENT',`UID:${Date.now()}-${i}@mega-tracker`,`DTSTAMP:${dt(Date.now())}`,`DTSTART:${start}`,`DTEND:${end}`,`SUMMARY:${sum}`,`DESCRIPTION:${desc}`,'END:VEVENT');
+  });
+  lines.push('END:VCALENDAR');
+  return lines.join('
+');
+}
+
+document.getElementById('icsBtn').addEventListener('click', ()=>{
+  const mode = document.getElementById('keyFilter').value; const items = _calendarCache.filter(x=> keyPredicate(x, mode)).slice(0,50);
+  if(items.length===0){ alert('No items to export.'); return; }
+  const ics = toICS(items); const blob = new Blob([ics], {type:'text/calendar'}); const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='economic_releases.ics'; a.click(); setTimeout(()=>URL.revokeObjectURL(url), 2000);
+});
+}
+
+// ====== News ======
+async function loadNews(query){
+  const auto = picked.map(id=>INDICATORS.find(x=>x.id===id)?.name).filter(Boolean).join(' OR ');
+  const q = (query && query.trim()) ? query.trim() : (auto || 'economy OR inflation OR jobs OR rates OR GDP');
+  if(!newsKey){ el.news.innerHTML = '<span class="muted">Add a NewsAPI key to load news (Settings).</span>'; return; }
+  try{ const url=`https://newsapi.org/v2/everything?language=en&pageSize=20&sortBy=publishedAt&q=${encodeURIComponent(q)}`; const res=await fetch(url,{ headers:{'X-Api-Key':newsKey} }); const json=await res.json(); const items=(json.articles||[]).slice(0,20);
+    el.news.innerHTML = items.map(a=>`<a href="${a.url}" target="_blank" rel="noreferrer" style="display:block;padding:8px;border-bottom:1px solid #1b2233"><div style="font-weight:600">${a.title||''}</div><div class="muted" style="font-size:12px">${a.source&&a.source.name?a.source.name:'source'} • ${a.publishedAt?new Date(a.publishedAt).toLocaleString():''}</div></a>`).join('');
+  }catch(e){ el.news.innerHTML = '<span class="muted">News unavailable.</span>'; }
+}
+
+elevent(el.newsSearch,'click',()=>loadNews(el.newsQuery.value));
+
+// Tiny helper for events
+function elevent(node,evt,fn){ node.addEventListener(evt,fn); }
+
+// ====== Refresh loop ======
+let timer=null; function scheduleAutoRefresh(){ if(timer) clearInterval(timer); timer=setInterval(()=>{ refreshCharts(); loadCalendar(); loadNews(el.newsQuery.value); }, refreshMins*60*1000); }
+
+elevent(el.refreshSel,'change',()=>{ refreshMins=parseInt(el.refreshSel.value,10); localStorage.setItem(LS.refresh,String(refreshMins)); scheduleAutoRefresh(); });
+elevent(el.refreshBtn,'click',()=>{ renderCharts(); loadCalendar(); loadNews(el.newsQuery.value); });
+
+// ====== INIT ======
+renderList(); renderCharts(); loadCalendar(); loadNews(); scheduleAutoRefresh();
+</script>
+</body>
+</html>
